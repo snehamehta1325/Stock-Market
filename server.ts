@@ -1,4 +1,5 @@
 import express from "express";
+import { analyzePrices } from "./analytics";
 import path from "path";
 import { fileURLToPath } from "url";
 import { createServer as createViteServer } from "vite";
@@ -38,6 +39,14 @@ function getGenAI() {
 // Ensure api endpoints are defined first!
 app.get("/api/health", (req, res) => {
   res.json({ status: "healthy", timestamp: new Date().toISOString() });
+});
+
+app.post("/api/analytics", (req,res) => {
+  try {
+    return res.json(analyzePrices(req.body?.prices, req.body?.annualRiskFreeRate ?? 0));
+  } catch {
+    return res.status(400).json({error:"Supply at least three valid daily closing prices with unique dates and a valid risk-free rate."});
+  }
 });
 
 // Dynamic executive insights using Gemini
