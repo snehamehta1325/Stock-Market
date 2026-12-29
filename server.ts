@@ -12,7 +12,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT || 3000);
 
 app.use(express.json({ limit: '10mb' }));
 
@@ -47,13 +47,17 @@ app.post("/api/insights", async (req, res) => {
     return res.status(400).json({ error: "Missing or invalid stocks data" });
   }
 
+  if (stocks.length > 5000 || stocks.some(s => !s || typeof s.symbol !== "string" || typeof s.sector !== "string" || !Number.isFinite(s.yearlyPctChng) || !Number.isFinite(s.ltp) || s.ltp <= 0)) {
+    return res.status(400).json({ error: "Invalid equity records" });
+  }
+
   // Pre-calculate statistics for prompt and fallback
   const sortedByYear = [...stocks].sort((a, b) => b.yearlyPctChng - a.yearlyPctChng);
   const bestStock = sortedByYear[0];
   const worstStock = sortedByYear[sortedByYear.length - 1];
 
   // Sector calculations
-  const sectorMap: Record<string, { totalReturn: number; count: number; leader: string; maxRet: number }> = {};
+  const sectorMap: Record<string, { totalReturn: number; count: number; leader: string; maxRet: number }> = Object.create(null);
   stocks.forEach(s => {
     if (!sectorMap[s.sector]) {
       sectorMap[s.sector] = { totalReturn: 0, count: 0, leader: s.symbol, maxRet: s.yearlyPctChng };
@@ -75,7 +79,7 @@ app.post("/api/insights", async (req, res) => {
   }));
   const bestSectorObj = [...sectorMetrics].sort((a, b) => b.avgReturn - a.avgReturn)[0] || { sector: "N/A", leaderSymbol: "N/A", avgReturn: 0, leaderReturn: 0 };
 
-  const promptText = `As a Chartered Financial Analyst (CFA) and Investment Policy Committee member, analyze this stock portfolio dataset and generate an institutional executive investment report.
+  const promptText = `Analyze the supplied equity snapshot for educational research. Use only supplied evidence. Do not invent causal explanations, historical risk metrics or investment recommendations.
   
   PORTFOLIO OVERVIEW STATS:
   - Total scanned equities: ${stocks.length}
@@ -95,7 +99,7 @@ app.post("/api/insights", async (req, res) => {
     }
 
     const modelConfig = {
-      systemInstruction: "You are an institutional portfolio officer. Generate highly accurate corporate finance observations, investment summaries, and sector outlook reports. Return properly structured JSON matching the requested responseSchema.",
+      systemInstruction: "You are an educational data analyst. Ground every observation in supplied data and identify missing evidence. Do not provide investment recommendations. Return properly structured JSON matching the requested responseSchema.",
       responseMimeType: "application/json",
       responseSchema: {
         type: Type.OBJECT,
@@ -165,32 +169,19 @@ app.post("/api/insights", async (req, res) => {
   } catch (err: any) {
     console.log("Using standard quantitative model fallback.");
     
-    // Fallback: rule-based CFA analysis matching data exactly
-    const computedObservations = [
-      `Equities show an asymmetric return profile, with the best performer ${bestStock.symbol} recording a stellar +${bestStock.yearlyPctChng}% gain, while the worst lagging at ${worstStock.yearlyPctChng}%. This points to stock-specific tailwinds.`,
-      `The "${bestSectorObj.sector}" sector leads across all industries, recording an average return of +${bestSectorObj.sector === 'N/A' ? 'index level' : bestSectorObj.avgReturn}% over the past year.`,
-      `Liquidity is dense amongst heavyweight names, with average trade volume clusters heavily concentrated in the Financial Services and Technology sectors, suggesting standard capital flight to safety.`,
-      `A 52-week price distribution comparison indicates that roughly ${(stocks.filter(s => (s.ltp - s.fiftyTwoWL) / (s.fiftyTwoWH - s.fiftyTwoWL) > 0.75).length / stocks.length * 100).toFixed(0)}% of tracked securities are trading in the top quartile of their annual ranges.`
-    ];
-
+    const validRanges = stocks.filter(s => Number.isFinite(s.fiftyTwoWH) && Number.isFinite(s.fiftyTwoWL) && s.fiftyTwoWH > s.fiftyTwoWL);
+    const topQuartile = validRanges.filter(s => (s.ltp - s.fiftyTwoWL) / (s.fiftyTwoWH - s.fiftyTwoWL) > 0.75).length;
     return res.json({
-      bestPerformer: {
-        symbol: bestStock.symbol,
-        return: bestStock.yearlyPctChng,
-        reason: `Exhibiting high positive momentum with continuous trading volume spikes above moving averages, underpinned by resilient quarterly performance.`
-      },
-      worstPerformer: {
-        symbol: worstStock.symbol,
-        return: worstStock.yearlyPctChng,
-        reason: `Suffering from significant short-term consolidation as sector rotations and margin squeezes trigger institutional sell-offs.`
-      },
-      sectorLeader: {
-        sector: bestSectorObj.sector,
-        symbol: bestSectorObj.leaderSymbol,
-        return: bestSectorObj.leaderReturn
-      },
-      keyObservations: computedObservations,
-      investmentStrategySummary: `The current market is highly stock-selective with distinct sector divergence. Tactical overweight is recommended in high-momentum sectors like ${bestSectorObj.sector}, guarded with structural diversification in blue-chip financials (${stocks.find(s => s.sector === 'Financial Services')?.symbol || 'HDFCBANK'}) to optimize risk-adjusted returns (Sharpe ratio) while avoiding low-bound underperformers.`
+      bestPerformer: { symbol: bestStock.symbol, return: bestStock.yearlyPctChng, reason: "Highest reported annual return in the supplied snapshot." },
+      worstPerformer: { symbol: worstStock.symbol, return: worstStock.yearlyPctChng, reason: "Lowest reported annual return in the supplied snapshot." },
+      sectorLeader: { sector: bestSectorObj.sector, symbol: bestSectorObj.leaderSymbol, return: bestSectorObj.leaderReturn },
+      keyObservations: [
+        `Annual return spread: ${(bestStock.yearlyPctChng - worstStock.yearlyPctChng).toFixed(2)} percentage points.`,
+        `Leading sector by equal-weight mean reported return: ${bestSectorObj.sector} (${bestSectorObj.avgReturn}%).`,
+        validRanges.length ? `${topQuartile} of ${validRanges.length} equities with valid annual ranges are above the 75% range position.` : "Annual price ranges unavailable.",
+        "Historical volatility, beta and Sharpe ratio require historical prices and cannot be inferred from this snapshot."
+      ],
+      investmentStrategySummary: "Descriptive snapshot analysis only. Historical risk and diversification require additional data. Not investment advice."
     });
   }
 });
@@ -198,17 +189,17 @@ app.post("/api/insights", async (req, res) => {
 // AI Financial Advisor conversational assistant endpoint
 app.post("/api/chat", async (req, res) => {
   const { messages, stocksContext } = req.body;
-  if (!messages || !Array.isArray(messages)) {
+  if (!Array.isArray(messages) || messages.length === 0 || typeof messages[messages.length - 1]?.text !== "string" || messages[messages.length - 1].text.length > 4000 || (stocksContext != null && !Array.isArray(stocksContext))) {
     return res.status(400).json({ error: "Messages array is required." });
   }
 
-  const promptText = `You are a world-class institutional Portfolio Manager, Financial Advisor, and MBA Quantitative Director.
+  const promptText = `You are an educational financial data analysis assistant. Do not provide personalized investment advice or invent missing data.
   
   CONTEXT EQUTIES PORTFOLIO OVERVIEW:
   Available Equities context:
   ${JSON.stringify(stocksContext ? stocksContext.slice(0, 30).map((s: any) => ({ symbol: s.symbol, sector: s.sector, close: s.ltp, returns_365: s.yearlyPctChng, volume: s.volume })) : "No stock context loaded")}.
   
-  Maintain an executive, authoritative, highly helpful, quantitative tone. Provide real math (Sharpe ratios, beta, drawdown, allocation weights) if asked about custom strategies. Respond in elegant Markdown with bold headings.
+  Maintain an executive, authoritative, highly helpful, quantitative tone. Explain formulas when asked, but never report calculated risk metrics without the necessary historical inputs. Respond in elegant Markdown with bold headings.
   
   User query: "${messages[messages.length - 1]?.text}"`;
 
@@ -241,35 +232,7 @@ app.post("/api/chat", async (req, res) => {
   } catch (err: any) {
     console.log("Conversational path using local Quantitative rule engine.");
     
-    // Qualitative, professional rule-based fallback responder
-    const userQuery = (messages[messages.length - 1]?.text || "").toLowerCase();
-    let reply = `**[Advisor Quantitative Fallback Mode]** I have parsed your query regarding our stock portfolio. 
-
-Based on our active equity scan of Nifty index constituents, here is our tactical portfolio insight:
-
-- **Strategic Allocation**: Sector leadership in technology, healthcare, and selected infrastructure equities presents solid long-term value. We suggest a core-satellite asset allocation framework.
-- **Risk Metrics**: High-volatility assets should be sized at less than 3% in risk-managed portfolios. Financial heavyweights like HDFCBANK or ICICIBANK should act as anchor positions.
-- **Portfolio Health**: Rebalancing is recommended semi-annually.
-
-*Note: The Gemini Live API helper is currently operating offline. For robust AI-driven live queries, configure your developer API key in the AI Studio platform Secrets dashboard.*`;
-
-    if (userQuery.includes("risk") || userQuery.includes("beta") || userQuery.includes("sharpe")) {
-      reply = `**[Advisor Quantitative Analysis]** Concerning risk metrics and ratios within our scanned portfolio:
-
-1. **Top-Tier Blue Chips**: Financial banking sector assets show standard market beta averages of ~0.95 to 1.10.
-2. **Volatile Assets**: Infrastructure/momentum names show elevated returns but higher beta (~1.35), requiring tactical sizing.
-3. **Optimized Recommendation**: We recommend a standard 60/40 Equity portfolio. Based on a risk-parity framework:
-   - Overweight core financial heavyweights at 25% allocation.
-   - Allocate 15% towards stable technology assets for defensive growth.
-   - Hedge with defensive pharmaceuticals which typically sustain positive returns in drawdowns.`;
-    } else if (userQuery.includes("best") || userQuery.includes("top") || userQuery.includes("performer")) {
-      reply = `**[Portfolio Leadership Review]** Our data analytics engine shows outstanding multi-month leadership:
-
-- **Growth Outperformers**: Companies with high yearly performance scores have significantly beaten the benchmark index.
-- **Attribution Indicators**: This performance is heavily driven by trading volume expansions (Turnover in Crores), which correlates with sustained institutional backing.`;
-    }
-
-    return res.json({ text: reply });
+    return res.json({ text: "AI commentary is unavailable. Explore the dashboard's reported equity and sector metrics. Historical risk metrics and causal explanations require additional evidence. This tool does not provide investment advice." });
   }
 });
 
