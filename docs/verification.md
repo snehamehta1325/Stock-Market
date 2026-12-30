@@ -13,3 +13,11 @@ Environment: Linux, Node.js 24.24.0, npm 11.21.3.
 | Manual screenshot review | Desktop dashboard and Historical Lab inspected |
 
 The Vite build emits a non-blocking bundle-size warning (main JS bundle approximately 682 kB minified, 203 kB gzip). The optional Gemini live path was not called with a real API key; the deterministic no-key path was exercised. No hosted deployment, streaming data provider, or external verification of uploaded data was attempted. All displayed default historical values are synthetic; the forecasting figures are not evidence of real-market accuracy.
+
+
+## Browser-only demonstration build — 30 December 2026
+
+- All 16 tests passed, including three new checks covering synthetic demo records, snapshot summarization, and deterministic research responses.
+- TypeScript no-emit check, production build, and nine production HTTP smoke checks passed again.
+- The standalone Vite demo build succeeded; the original equity snapshot rows are absent from the emitted JavaScript.
+- Default equity symbols and values in the demo are invented; no live market feed, backend or Gemini key is used. The static demo was deployed successfully at [the public demo URL](https://stockvision-ai-sneha-mehta.bloomyfable65.chatgpt.site). Live browser rendering is a separate check.

@@ -2,6 +2,8 @@
 
 StockVision AI is an educational equity analytics dashboard for exploring Indian stock-market snapshots, comparing sector performance and calculating risk and technical metrics from an uploaded historical price series. It combines a React dashboard, deterministic quantitative analysis, a chronological forecasting experiment and optional Gemini commentary.
 
+**[Open the interactive demo](https://stockvision-ai-sneha-mehta.bloomyfable65.chatgpt.site)** — browser-only, synthetic demo records, CSV upload, risk metrics, and forecasting experiment.
+
 ## Screenshots
 
 **Equity dashboard** — undated sample snapshot and illustrative price paths.
@@ -38,6 +40,10 @@ Production:
 npm run build
 npm start
 ```
+
+### Browser-only demonstration build
+
+Run `npm run build:demo` to create a static version in `dist/`. Serve that directory with a static HTTP server. The demo starts with 18 invented equity symbols and synthetic values, and includes the same filters, CSV upload, historical analytics, forecasting evaluation, and deterministic research assistant. All calculations stay in the browser; the Express APIs and optional Gemini commentary are not enabled in this build.
 
 ## Data
 

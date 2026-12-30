@@ -1,6 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Send, Sparkles, MessageSquare, ArrowRight, RefreshCw, User, Cpu } from 'lucide-react';
 import { ChatMessage, StockDataPoint } from '../types';
+import { STATIC_DEMO } from '../demo';
+import { localResearchReply, researchContext } from '../../research';
 
 interface AIAdvisorPanelProps {
   stocks: StockDataPoint[];
@@ -48,6 +50,10 @@ export default function AIAdvisorPanel({ stocks, id }: AIAdvisorPanelProps) {
     setLoading(true);
 
     try {
+      if (STATIC_DEMO) {
+        setMessages(prev => [...prev, {role: "model", text: localResearchReply(textToSend, researchContext(stocks)), timestamp: new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"})}]);
+        return;
+      }
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -146,7 +152,7 @@ export default function AIAdvisorPanel({ stocks, id }: AIAdvisorPanelProps) {
               <RefreshCw className="size-3" />
             </div>
             <div className="bg-[#161B22] border border-[#30363D] p-3 rounded text-xs text-gray-400 flex items-center gap-2">
-              <span className="font-mono tracking-widest text-[10px]">ANALYSING PORTFOLIO COVARIANCES...</span>
+              <span className="font-mono tracking-widest text-[10px]">ANALYSING SNAPSHOT...</span>
             </div>
           </div>
         )}

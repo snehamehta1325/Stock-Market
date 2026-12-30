@@ -32,15 +32,19 @@ import {
 import AIAdvisorPanel from './components/AIAdvisorPanel';
 import PortfolioSimulator from './components/PortfolioSimulator';
 import HistoricalLab from './components/HistoricalLab';
+import { STATIC_DEMO, syntheticSnapshot } from './demo';
+import { summarizeSnapshot } from '../research';
+
+const initialStocks = STATIC_DEMO ? syntheticSnapshot() : preParsedStocks;
 
 export default function App() {
   // Master Stocks State (Default pre-loaded with Nifty 50 stocks)
-  const [stocks, setStocks] = useState<StockDataPoint[]>(preParsedStocks);
-  const [activeFileName, setActiveFileName] = useState("bundled_demo_snapshot.csv");
+  const [stocks, setStocks] = useState<StockDataPoint[]>(initialStocks);
+  const [activeFileName, setActiveFileName] = useState(STATIC_DEMO ? "synthetic_equity_demo.csv" : "bundled_demo_snapshot.csv");
   const [dragActive, setDragActive] = useState(false);
   
   // Drill-down states
-  const [selectedStockSymbol, setSelectedStockSymbol] = useState("RELIANCE");
+  const [selectedStockSymbol, setSelectedStockSymbol] = useState(STATIC_DEMO ? initialStocks[0].symbol : "RELIANCE");
   const [selectedSector, setSelectedSector] = useState("");
   
   // Interactive Filters
@@ -49,7 +53,7 @@ export default function App() {
   const [selectedMonthCode, setSelectedMonthCode] = useState("All"); // All | PositiveMoM | NegativeMoM
 
   // Dynamic Portfolio Tracker symbols
-  const [portfolioSymbols, setPortfolioSymbols] = useState<string[]>(['RELIANCE', 'TCS', 'HDFCBANK', 'INFY']);
+  const [portfolioSymbols, setPortfolioSymbols] = useState<string[]>(STATIC_DEMO ? initialStocks.slice(0, 4).map(s => s.symbol) : ['RELIANCE', 'TCS', 'HDFCBANK', 'INFY']);
 
   // Dynamic AI generated insights
   const [executiveBriefs, setExecutiveBriefs] = useState<ExecutiveInsights | null>(null);
@@ -204,6 +208,10 @@ export default function App() {
     setInsightsLoading(true);
     const timer = setTimeout(async () => {
       try {
+        if (STATIC_DEMO) {
+          if (!controller.signal.aborted) setExecutiveBriefs(summarizeSnapshot(filteredStocks));
+          return;
+        }
         const response = await fetch('/api/insights', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ stocks: filteredStocks }), signal: controller.signal
@@ -267,6 +275,8 @@ export default function App() {
           </div>
         </div>
       </header>
+
+      {STATIC_DEMO && <p className="bg-amber-950/50 text-amber-200 text-sm px-6 py-2 border-b border-amber-800" role="status">Interactive demonstration · Default equity records and price history are synthetic. Upload your own authorized CSV for analysis. Calculations and research assistant run locally in your browser; live AI and market feeds are not connected.</p>}
 
       {/* Main Grid View */}
       <div className="flex-1 flex flex-col xl:flex-row divide-y xl:divide-y-0 xl:divide-x divide-[#30363D] h-full">

@@ -290,4 +290,4 @@ export function generateStockHistory(stock: StockDataPoint): HistoricalPrice[] {
 }
 
 // Default pre-parsed list for immediate UI boots
-export const preParsedStocks = parseCSVData(DEFAULT_CSV);
+export const preParsedStocks = /* @__PURE__ */ parseCSVData(DEFAULT_CSV);

@@ -33,3 +33,24 @@ test("forecast holdout chronological and baseline equals previous close",()=>{
   const changed=series.map((p,i)=>i===out.trainingObservations?{...p,close:p.close*2}:p);
   assert.equal(evaluateForecast(changed)!.predictions[0].predicted,out.predictions[0].predicted);
 });
+
+import { summarizeSnapshot, localResearchReply, researchContext } from './research';
+import { syntheticSnapshot } from './src/demo';
+test('synthetic demonstration records are valid and deterministic', () => {
+  const sample = syntheticSnapshot();
+  assert.equal(sample.length, 18);
+  assert.ok(sample.every(s => s.symbol.startsWith('DEMO-')));
+  assert.deepEqual(sample, syntheticSnapshot());
+  assert.equal(summarizeSnapshot(sample).source, 'deterministic');
+});
+test('snapshot summary names the highest and lowest reported returns', () => {
+  const sample = syntheticSnapshot();
+  const out = summarizeSnapshot(sample);
+  assert.equal(out.bestPerformer.return, Math.max(...sample.map(s => s.yearlyPctChng)));
+  assert.equal(out.worstPerformer.return, Math.min(...sample.map(s => s.yearlyPctChng)));
+});
+test('local research assistant avoids inventing historical risk values', () => {
+  const sample = syntheticSnapshot();
+  assert.match(localResearchReply('What is Sharpe?', researchContext(sample)), /snapshot alone cannot establish/);
+  assert.match(localResearchReply('highest return', researchContext(sample)), /DEMO-/);
+});
