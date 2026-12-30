@@ -31,11 +31,12 @@ import {
 } from './components/DashboardCharts';
 import AIAdvisorPanel from './components/AIAdvisorPanel';
 import PortfolioSimulator from './components/PortfolioSimulator';
+import HistoricalLab from './components/HistoricalLab';
 
 export default function App() {
   // Master Stocks State (Default pre-loaded with Nifty 50 stocks)
   const [stocks, setStocks] = useState<StockDataPoint[]>(preParsedStocks);
-  const [activeFileName, setActiveFileName] = useState("nifty_50_constituents.csv");
+  const [activeFileName, setActiveFileName] = useState("bundled_demo_snapshot.csv");
   const [dragActive, setDragActive] = useState(false);
   
   // Drill-down states
@@ -53,7 +54,7 @@ export default function App() {
   // Dynamic AI generated insights
   const [executiveBriefs, setExecutiveBriefs] = useState<ExecutiveInsights | null>(null);
   const [insightsLoading, setInsightsLoading] = useState(false);
-  const [currentTimeStr, setCurrentTimeStr] = useState("2026-06-01 05:45:54");
+
 
   // Keep a calculated map of 1-year historical prices for our active stock charts
   const historicalMap = useMemo(() => {
@@ -73,19 +74,22 @@ export default function App() {
         setActiveFileName(filename);
         // Reset drilldown
         setSelectedStockSymbol(parsed[0].symbol);
+        setPortfolioSymbols(parsed.slice(0,4).map(s=>s.symbol));
         setSelectedSector("");
         setSearchTerm("");
       } else {
         alert("Unable to detect compatible stock metrics in this CSV. Please verify column fields.");
       }
     } catch (e) {
-      alert("Error reading CSV. Ensure standard comma split formats.");
+      alert(e instanceof Error ? e.message : "Error reading CSV.");
     }
   };
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
+      e.target.value = "";
+      if (file.size > 2000000) { alert("CSV must be under 2 MB."); return; }
       const reader = new FileReader();
       reader.onload = (evt) => {
         if (evt.target?.result) {
@@ -112,6 +116,7 @@ export default function App() {
     setDragActive(false);
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
       const file = e.dataTransfer.files[0];
+      if (file.size > 2000000) { alert("CSV must be under 2 MB."); return; }
       if (file.name.endsWith('.csv')) {
         const reader = new FileReader();
         reader.onload = (evt) => {
@@ -190,30 +195,30 @@ export default function App() {
     };
   }, [filteredStocks]);
 
-  // Trigger Gemini executive brief generation dynamically on filter shifts
-  const fetchExecutiveBriefs = async () => {
-    if (filteredStocks.length === 0) return;
-    setInsightsLoading(true);
-    try {
-      const response = await fetch('/api/insights', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ stocks: filteredStocks })
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setExecutiveBriefs(data);
-      }
-    } catch (err) {
-      console.log("Using dynamic portfolio calculation rule fallbacks.", err);
-    } finally {
-      setInsightsLoading(false);
-    }
-  };
-
+  const [insightsError, setInsightsError] = useState("");
   useEffect(() => {
-    fetchExecutiveBriefs();
-  }, [stocks, selectedSector, selectedYearCode, selectedMonthCode]);
+    const controller = new AbortController();
+    setExecutiveBriefs(null);
+    setInsightsError("");
+    if (!filteredStocks.length) { setInsightsLoading(false); return () => controller.abort(); }
+    setInsightsLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch('/api/insights', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ stocks: filteredStocks }), signal: controller.signal
+        });
+        if (!response.ok) throw new Error("Summary unavailable");
+        const data = await response.json();
+        if (!controller.signal.aborted) setExecutiveBriefs(data);
+      } catch {
+        if (!controller.signal.aborted) setInsightsError("Summary unavailable. Try again after changing filters.");
+      } finally {
+        if (!controller.signal.aborted) setInsightsLoading(false);
+      }
+    }, 150);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [filteredStocks]);
 
   // Reset all filters in one click
   const handleResetFilters = () => {
@@ -229,7 +234,7 @@ export default function App() {
   }, [stocks, selectedStockSymbol]);
 
   return (
-    <div className="bg-[#0D1117] min-h-screen text-white font-sans flex flex-col selection:bg-[#FFD700] selection:text-slate-900 font-sans">
+    <div className="bg-[#0D1117] min-h-screen text-white font-sans flex flex-col selection:bg-[#FFD700] selection:text-slate-900">
       
       {/* Top Professional Banner / Header */}
       <header className="border-b border-gray-800 bg-[#161B22] px-6 py-3.5 flex items-center justify-between sticky top-0 z-50 shadow-md">
@@ -239,9 +244,9 @@ export default function App() {
           </div>
           <div>
             <h1 className="text-md font-bold tracking-tight text-white flex items-center gap-2">
-              <span className="text-[#FFD700]">✦</span> STOCK MARKET PORTFOLIO ANALYTICS <span className="text-[10px] bg-[#FFD700]/10 text-[#FFD700] px-2 py-0.5 rounded border border-[#FFD700]/25 font-mono font-bold tracking-normal">NIFTY 50 LIVE</span>
+              <span className="text-[#FFD700]">✦</span> STOCKVISION AI <span className="text-[10px] bg-[#FFD700]/10 text-[#FFD700] px-2 py-0.5 rounded border border-[#FFD700]/25 font-mono font-bold tracking-normal">SNAPSHOT MODE</span>
             </h1>
-            <p className="text-xs text-gray-400 uppercase tracking-widest mt-0.5">Bloomberg Terminal Interface | MBA Executive Summary</p>
+            <p className="text-xs text-gray-400 uppercase tracking-widest mt-0.5">Indian equity research & analytics</p>
           </div>
         </div>
 
@@ -249,8 +254,8 @@ export default function App() {
         <div className="hidden lg:flex items-center gap-6 text-3xs font-mono text-gray-400">
           <div className="bg-[#0D1117] border border-gray-800 px-2.5 py-1 rounded flex items-center gap-2">
             <Clock className="size-3 text-[#FFD700] shrink-0" />
-            <span className="text-gray-500">SESSION:</span>
-            <span className="text-[#FFD700] font-bold tracking-tight">2026-06-01 05:45:54 UTC</span>
+            <span className="text-gray-500">DATA:</span>
+            <span className="text-[#FFD700] font-bold tracking-tight">Offline snapshot</span>
           </div>
 
           <div className="bg-[#0D1117] border border-gray-800 px-2.5 py-1 rounded flex items-center gap-2">
@@ -382,8 +387,8 @@ export default function App() {
           {/* Interactive Stocks drill-down list */}
           <div className="flex-1 flex flex-col bg-[#161B22] border border-gray-800 rounded overflow-hidden">
             <div className="bg-[#21262D] px-3.5 py-2 border-b border-gray-800 flex justify-between items-center font-mono">
-              <span className="text-[10px] font-bold text-white uppercase tracking-wider">SECURED SECURITIES ({filteredStocks.length})</span>
-              <span className="text-[9px] text-[#848c9b]">Sorted: Returns</span>
+              <span className="text-[10px] font-bold text-white uppercase tracking-wider">EQUITIES ({filteredStocks.length})</span>
+              <span className="text-[9px] text-[#848c9b]">Dataset order</span>
             </div>
 
             <div className="flex-1 overflow-y-auto scrollbar-thin divide-y divide-[#21262D]/55 max-h-[350px] xl:max-h-[none]">
@@ -425,7 +430,8 @@ export default function App() {
         </aside>
 
         {/* Right Dashboard Area (Scrollable contents) */}
-        <main className="flex-1 bg-[#0D1117] p-6 overflow-y-auto space-y-6">
+        <main className="flex-1 min-w-0 bg-[#0D1117] p-4 md:p-6 overflow-y-auto space-y-6">
+          <div className="flex flex-wrap justify-between items-center gap-3 bg-[#161B22] border border-gray-800 rounded p-3 text-sm"><span className="text-gray-300">Snapshot prices are not live. Legacy price paths are simulated; upload adjusted daily close data in the Historical Lab.</span><a href="#historical-lab" className="text-amber-300 hover:underline font-medium">Historical Lab ↓</a></div>
 
           {/* Active Filtering Indicators row at top */}
           <div className="flex flex-wrap justify-between items-center gap-3 bg-[#161B22]/50 border border-gray-800 px-4 py-2 rounded-sm text-xs font-mono">
@@ -435,7 +441,7 @@ export default function App() {
               {selectedYearCode !== "AllTime" && <span className="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded text-[10px]">High Returns</span>}
               {selectedMonthCode !== "All" && <span className="bg-[#FFD700]/10 text-[#FFD700] border border-[#FFD700]/15 px-2 py-0.5 rounded text-[10px]">{selectedMonthCode} MoM</span>}
               {searchTerm && <span className="bg-purple-500/10 text-purple-400 border border-purple-500/20 px-2 py-0.5 rounded text-[10px]">Query: {searchTerm}</span>}
-              {!selectedSector && selectedYearCode === "AllTime" && selectedMonthCode === "All" && !searchTerm && <span className="text-gray-400 italic">None (All 50 constituencies active)</span>}
+              {!selectedSector && selectedYearCode === "AllTime" && selectedMonthCode === "All" && !searchTerm && <span className="text-gray-400 italic">None (all uploaded or sample assets)</span>}
             </div>
 
             <div className="text-[10px] text-gray-400">
@@ -445,54 +451,50 @@ export default function App() {
 
           {/* KPI Dashboard Cards Grid */}
           <section className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-            <MetricCard 
-              title="Secured Assets" 
-              value={kpis.total} 
-              subValue="Constituent count in screen" 
+            <MetricCard
+              title="Assets"
+              value={kpis.total}
+              subValue="Matching records"
               color="text-[#FFD700]"
             />
-            <MetricCard 
-              title="Average Return" 
-              value={`${kpis.avgReturn > 0 ? '+' : ''}${kpis.avgReturn}`} 
-              suffix="%" 
-              change={kpis.avgReturn}
-              subValue="Weighted average of yearly gains" 
+            <MetricCard
+              title="Mean 1Y return"
+              value={kpis.total ? `${kpis.avgReturn > 0 ? '+' : ''}${kpis.avgReturn}` : "N/A"}
+              suffix="%"
+              subValue="Equal-weight mean"
               color="text-[#FFD700]"
             />
-            <MetricCard 
-              title="Peak return" 
-              value={`${kpis.maxReturn > 0 ? '+' : ''}${kpis.maxReturn}`} 
-              suffix="%" 
-              subValue="Highest individual gainers" 
+            <MetricCard
+              title="Highest 1Y return"
+              value={kpis.total ? `${kpis.maxReturn > 0 ? '+' : ''}${kpis.maxReturn}` : "N/A"}
+              suffix="%"
+              subValue="Highest reported"
               color="text-emerald-400"
             />
-            <MetricCard 
-              title="Lowest Return" 
-              value={`${kpis.minReturn > 0 ? '+' : ''}${kpis.minReturn}`} 
-              suffix="%" 
-              subValue="Lowest bottom performance value" 
+            <MetricCard
+              title="Lowest 1Y return"
+              value={kpis.total ? `${kpis.minReturn > 0 ? '+' : ''}${kpis.minReturn}` : "N/A"}
+              suffix="%"
+              subValue="Lowest reported"
               color="text-rose-400"
             />
-            <MetricCard 
-              title="Average Volume" 
-              value={kpis.avgVolume} 
-              suffix="L" 
-              subValue="Trade counts in lacs unit spread" 
+            <MetricCard
+              title="Average Volume"
+              value={kpis.total ? kpis.avgVolume : "N/A"}
+              suffix="L"
+              subValue="Lakh units"
               color="text-cyan-400"
             />
-            <MetricCard 
-              title="Highest Momentum" 
-              value={kpis.bestStock} 
-              subValue="Leader in current scan metrics" 
+            <MetricCard
+              title="Top performer"
+              value={kpis.bestStock}
+              subValue="By annual return"
               color="text-emerald-400 text-lg uppercase"
             />
           </section>
 
           {/* Live Focused Asset Detailed Terminal Block (Drill-down element) */}
           <section className="bg-[#161B22] border border-gray-800 hover:border-[#FFD700]/20 p-5 rounded relative overflow-hidden group">
-            <div className="absolute top-0 right-0 p-2 bg-[#21262D] border-bl border-[#30363D] text-[9px] font-mono text-gray-500 uppercase tracking-widest flex items-center gap-1">
-              Active Security focus <ExternalLink className="size-3 text-[#FFD700] shrink-0" />
-            </div>
 
             <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
               
@@ -527,7 +529,7 @@ export default function App() {
                     <span className="text-rose-400 block font-semibold">₹{focusedStock.low.toLocaleString()}</span>
                   </div>
                   <div className="mt-2.5">
-                    <span>52w Volatility spread:</span>
+                    <span>52-week price range:</span>
                     <span className="text-[#FFD700] block font-semibold">
                       ₹{focusedStock.fiftyTwoWL.toLocaleString()} - ₹{focusedStock.fiftyTwoWH.toLocaleString()}
                     </span>
@@ -539,9 +541,9 @@ export default function App() {
               <div className="md:col-span-2">
                 <div className="flex justify-between items-center mb-3">
                   <span className="text-xs font-mono text-gray-400 uppercase tracking-wider flex items-center gap-1.5">
-                    <BarChart3 className="size-3.5 text-[#FFD700]" /> Annual Price Momentum Track
+                    <BarChart3 className="size-3.5 text-[#FFD700]" /> Illustrative price return path
                   </span>
-                  <span className="text-3xs font-mono text-gray-500 uppercase">365 Data Intervals</span>
+                  <span className="text-3xs font-mono text-gray-500 uppercase">Synthetic history</span>
                 </div>
                 <StockPerformanceComparison 
                   historicalMap={historicalMap} 
@@ -575,6 +577,8 @@ export default function App() {
             </div>
           </section>
 
+          <HistoricalLab />
+
           {/* Interactive Bounding Plots & Visualizations segment (Bento Grid) */}
           <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             
@@ -582,9 +586,9 @@ export default function App() {
             <div className="bg-[#161B22] border border-gray-800 p-5 rounded">
               <div className="flex justify-between items-center mb-4 border-b border-[#21262D] pb-2">
                 <h3 className="font-bold text-xs uppercase tracking-wider text-white font-mono flex items-center gap-2">
-                  <span className="size-1.5 rounded-full bg-[#FFD700] animate-pulse" /> Asset Basket Growth Trend
+                  <span className="size-1.5 rounded-full bg-[#FFD700] animate-pulse" /> Simulated equal-weight basket
                 </h3>
-                <span className="text-4xs font-mono text-gray-500 uppercase">Normalized start ₹40,000</span>
+                <span className="text-4xs font-mono text-gray-500 uppercase">₹10,000 per asset at start</span>
               </div>
               <PortfolioGrowthTrend 
                 historicalMap={historicalMap} 
@@ -597,7 +601,7 @@ export default function App() {
             <div className="bg-[#161B22] border border-gray-800 p-5 rounded">
               <div className="flex justify-between items-center mb-4 border-b border-[#21262D] pb-2">
                 <h3 className="font-bold text-xs uppercase tracking-wider text-white font-mono flex items-center gap-2">
-                  <span className="size-1.5 rounded-full bg-emerald-500" /> Top 10 Alpha Producers
+                  <span className="size-1.5 rounded-full bg-emerald-500" /> Top 10 reported returns
                 </h3>
                 <span className="text-4xs font-mono text-gray-500 uppercase">1-Yr performance comparison</span>
               </div>
@@ -688,11 +692,11 @@ export default function App() {
                 <span className="text-[#FFD700] text-3xs font-mono font-bold tracking-widest uppercase flex items-center gap-1.5 mb-1 animate-pulse">
                   <Sparkles className="size-3.5" /> BOARD PRESENTATION EXECUTIVE BRIEF
                 </span>
-                <h3 className="text-lg font-bold text-white tracking-tight">Institutional CFA Portfolios Summary</h3>
+                <h3 className="text-lg font-bold text-white tracking-tight">Equity snapshot summary</h3>
               </div>
               {insightsLoading && (
                 <div className="text-3xs font-mono text-[#FFD700] flex items-center gap-2">
-                  <RefreshCw className="size-3 animate-spin" /> WRITING STRATEGY REPORT...
+                  <RefreshCw className="size-3 animate-spin" /> GENERATING SUMMARY...
                 </div>
               )}
             </div>
@@ -705,7 +709,7 @@ export default function App() {
                   <div>
                     <span className="text-gray-400 text-3xs tracking-wider block uppercase">Top Absolute Performer</span>
                     <span className="text-md text-white font-extrabold block">{executiveBriefs.bestPerformer.symbol}</span>
-                    <span className="text-emerald-400 text-2xs block font-bold">+{executiveBriefs.bestPerformer.return.toFixed(1)}% Return</span>
+                    <span className="text-emerald-400 text-2xs block font-bold">{executiveBriefs.bestPerformer.return > 0 ? "+" : ""}{executiveBriefs.bestPerformer.return.toFixed(1)}% Return</span>
                     <p className="text-4xs text-gray-400 font-sans mt-1 leading-relaxed">{executiveBriefs.bestPerformer.reason}</p>
                   </div>
 
@@ -717,17 +721,17 @@ export default function App() {
                   </div>
 
                   <div className="pt-3 border-t border-[#21262D]/50 text-4xs">
-                    <span className="text-gray-400 tracking-wider block uppercase mb-1">Industry Alpha Leader</span>
+                    <span className="text-gray-400 tracking-wider block uppercase mb-1">Leading sector (top stock return)</span>
                     <div className="flex justify-between items-center bg-[#0D1117] p-2 rounded">
                       <span className="text-white font-bold">{executiveBriefs.sectorLeader.sector}</span>
-                      <span className="text-emerald-400 font-bold font-mono">+{executiveBriefs.sectorLeader.return.toFixed(0)}%</span>
+                      <span className="text-emerald-400 font-bold font-mono">{executiveBriefs.sectorLeader.return > 0 ? "+" : ""}{executiveBriefs.sectorLeader.return.toFixed(0)}%</span>
                     </div>
                   </div>
                 </div>
 
                 {/* Quantitative Observations Bulletins */}
                 <div className="md:col-span-1 border-r border-[#21262D] pr-5 flex flex-col justify-between">
-                  <span className="text-gray-400 font-mono text-3xs tracking-wider block uppercase mb-2">Attribution & Volatility Observations</span>
+                  <span className="text-gray-400 font-mono text-3xs tracking-wider block uppercase mb-2">Dataset observations</span>
                   <ul className="space-y-3 font-sans text-2xs leading-relaxed text-gray-300">
                     {executiveBriefs.keyObservations.map((obs, idx) => (
                       <li key={idx} className="flex gap-2 items-start">
@@ -741,22 +745,22 @@ export default function App() {
                 {/* Tactical prose Strategy column */}
                 <div className="md:col-span-1 flex flex-col justify-between">
                   <div>
-                    <span className="text-gray-400 font-mono text-3xs tracking-wider block uppercase mb-2">Tactical Sizing Sourcing Allocations</span>
+                    <span className="text-gray-400 font-mono text-3xs tracking-wider block uppercase mb-2">Interpretation & limitations</span>
                     <p className="text-2xs leading-relaxed text-gray-200 whitespace-pre-line font-sans">
                       {executiveBriefs.investmentStrategySummary}
                     </p>
                   </div>
 
                   <div className="bg-[#0070f3]/10 border border-[#0070f3]/25 p-2.5 rounded-sm text-4xs font-mono text-cyan-400 mt-4 leading-relaxed">
-                    Disclaimer: Corporate briefings generated by Google Gemini model 3.5-Flash. Analytics based on historical risk proxies only. No fiduciary liability.
+                    Summary uses reported snapshot figures with optional AI commentary. Educational analysis, not investment advice.
                   </div>
                 </div>
 
               </div>
             ) : (
               <div className="flex flex-col items-center justify-center py-10 font-mono text-gray-500 uppercase tracking-widest text-[10px]">
-                <RefreshCw className="size-4 text-[#FFD700] animate-spin mb-2" />
-                <span>Generating CFA Strategy matrices...</span>
+                {insightsLoading && <RefreshCw className="size-4 text-[#FFD700] animate-spin mb-2" />}
+                <span>{insightsLoading ? "Generating summary..." : insightsError || "No matching assets for summary."}</span>
               </div>
             )}
           </section>
@@ -764,11 +768,11 @@ export default function App() {
           {/* Elegant Dark theme footer */}
           <footer className="mt-8 pt-4 border-t border-gray-800 flex flex-col sm:flex-row justify-between items-center text-[10px] text-gray-500 font-mono gap-3">
             <div className="flex flex-wrap gap-4 items-center">
-              <span className="flex items-center gap-1"><span className="size-1.5 rounded-full bg-emerald-500 animate-pulse inline-block" /> Real-time Integration Active</span>
-              <span>Daily Market Analytics Indices</span>
+              <span className="flex items-center gap-1"><span className="size-1.5 rounded-full bg-emerald-500 animate-pulse inline-block" /> Offline data analysis</span>
+              <span>Synthetic history in legacy charts</span>
             </div>
             <div>
-              Platform generated on {new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })} | Bloomberg Terminal interface x4902
+              Platform generated on {new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })} | StockVision AI
             </div>
           </footer>
 

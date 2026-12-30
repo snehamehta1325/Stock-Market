@@ -1,6 +1,1 @@
-{
-  "name": "Portfolio Analytics Dashboard",
-  "description": "Professional Bloomberg-inspired Stock Market Portfolio Analytics Dashboard loaded with live Nifty 50 stocks, interactive charts, and Gemini-powered financial advisor insights.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
+{"name":"StockVision AI","description":"Educational Indian equity snapshot dashboard and historical analytics lab with optional Gemini commentary.","requestFramePermissions":[],"majorCapabilities":["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]}

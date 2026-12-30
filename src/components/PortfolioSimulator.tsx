@@ -35,44 +35,22 @@ export default function PortfolioSimulator({ stocks, onPortfolioChange, id }: Po
                  .sort((a, b) => a.symbol.localeCompare(b.symbol));
   }, [stocks, basket]);
 
-  // Calculate quantitative portfolio backtest metrics
+  // Snapshot arithmetic only. Genuine portfolio risk needs synchronized daily prices.
   const portfolioStats = useMemo(() => {
-    let weightedReturn = 0;
-    let weightedVol = 0;
-    const count = basket.length;
-    
-    if (count === 0) return { return: 0, stdDev: 0, sharpe: 0, status: 'Empty' };
-
-    basket.forEach(item => {
-      const s = stocks.find(st => st.symbol === item.symbol);
-      if (s) {
-        // weight fraction
-        const w = item.weight / 100;
-        weightedReturn += s.yearlyPctChng * w;
-        
-        // Approximate annualized volatility based on 52-week spread
-        // High - Low spreads are good proxy for absolute historical vol
-        const priceSpread = (s.fiftyTwoWH - s.fiftyTwoWL) / (s.fiftyTwoWL || 1);
-        const stockVol = Math.max(10, priceSpread * 35); // base vol coefficient
-        weightedVol += Math.pow(w * stockVol, 2);
-      }
-    });
-
-    const portfolioReturn = weightedReturn;
-    // Portfolio covariance / correlation approximation: 0.25 index correlations
-    const portfolioVariance = weightedVol + (count > 1 ? (2 * 0.25 * count * Math.sqrt(weightedVol) / count) : 0);
-    const portfolioVol = Math.sqrt(portfolioVariance) || 12;
-
-    const riskFreeRate = 6.5; // Indian standard 10y sovereign yield
-    const sharpeRatio = (portfolioReturn - riskFreeRate) / portfolioVol;
-
-    return {
-      return: parseFloat(portfolioReturn.toFixed(2)),
-      stdDev: parseFloat(portfolioVol.toFixed(2)),
-      sharpe: parseFloat(Math.max(-1, sharpeRatio).toFixed(2)),
-      status: totalWeight === 100 ? 'Balanced' : 'Imbalanced'
-    };
+    if (basket.length === 0 || totalWeight !== 100 || basket.some(b => !stocks.some(s => s.symbol === b.symbol))) return null;
+    return { return: basket.reduce((total,b) => total + stocks.find(s=>s.symbol===b.symbol)!.yearlyPctChng * b.weight/100, 0) };
   }, [basket, stocks, totalWeight]);
+
+  React.useEffect(() => {
+    setBasket(prev => {
+      const kept = prev.filter(b=>stocks.some(s=>s.symbol===b.symbol));
+      if (kept.length === prev.length) return prev;
+      const next = kept.length ? kept : stocks.slice(0,4).map(s=>({symbol:s.symbol,weight:0}));
+      if (!next.length) return [];
+      const w = Math.floor(100/next.length);
+      return next.map((b,i)=>({...b,weight:i===next.length-1?100-w*(next.length-1):w}));
+    });
+  }, [stocks]);
 
   const handleWeightChange = (symbol: string, newWeight: number) => {
     setBasket(prev => prev.map(item => {
@@ -127,7 +105,7 @@ export default function PortfolioSimulator({ stocks, onPortfolioChange, id }: Po
       <div className="flex justify-between items-start border-b border-[#21262D] pb-3 mb-4">
         <div>
           <span className="text-amber-400 text-3xs font-mono font-semibold tracking-wider uppercase flex items-center gap-1.5 mb-1">
-            <Layers className="size-3" /> MULTI-ASSET PORTFOLIO BACKTESTER
+            <Layers className="size-3" /> SNAPSHOT ALLOCATION SIMULATOR
           </span>
           <h3 className="text-md font-bold text-white tracking-tight">Active Asset Allocation</h3>
         </div>
@@ -142,25 +120,26 @@ export default function PortfolioSimulator({ stocks, onPortfolioChange, id }: Po
       {/* Simulator Metrics Grid */}
       <div className="grid grid-cols-3 gap-2.5 mb-4 bg-[#0D1117] p-3 rounded border border-[#21262D]">
         <div className="text-center">
-          <div className="text-3xs font-mono text-gray-500 uppercase tracking-wider mb-0.5">EST. ANNUAL RETURN</div>
+          <div className="text-3xs font-mono text-gray-500 uppercase tracking-wider mb-0.5">WEIGHTED 1Y RETURN</div>
           <div className="text-sm font-semibold font-mono text-emerald-400">
-            {portfolioStats.return > 0 ? '+' : ''}{portfolioStats.return}%
+            {portfolioStats ? portfolioStats.return.toFixed(2) + '%' : 'N/A'}
           </div>
         </div>
         <div className="text-center border-x border-[#21262D]">
-          <div className="text-3xs font-mono text-gray-500 uppercase tracking-wider mb-0.5">PROXY VOLATILITY</div>
+          <div className="text-3xs font-mono text-gray-500 uppercase tracking-wider mb-0.5">VOLATILITY</div>
           <div className="text-sm font-semibold font-mono text-amber-500">
-            {portfolioStats.stdDev}%
+            N/A
           </div>
         </div>
         <div className="text-center">
           <div className="text-3xs font-mono text-gray-500 uppercase tracking-wider mb-0.5">SHARPE RATIO</div>
-          <div className={`text-sm font-semibold font-mono ${portfolioStats.sharpe > 1 ? 'text-emerald-400' : portfolioStats.sharpe > 0.5 ? 'text-amber-400' : 'text-[#f87171]'}`}>
-            {portfolioStats.sharpe}
+          <div className="text-sm font-semibold font-mono text-gray-400">
+            N/A
           </div>
         </div>
       </div>
 
+      <p className="text-xs text-gray-400 mb-3">Weights combine reported annual returns. Portfolio risk requires aligned historical closes; the separate basket chart is illustrative and equal-weighted.</p>
       {/* Warning message if imbalanced */}
       {totalWeight !== 100 && basket.length > 0 && (
         <div className="bg-[#ef4444]/10 border border-[#ef4444]/20 text-[#f87171] text-2xs p-2.5 rounded-sm flex items-center gap-2 mb-4 font-mono">
@@ -210,7 +189,7 @@ export default function PortfolioSimulator({ stocks, onPortfolioChange, id }: Po
 
         {basket.length === 0 && (
           <div className="text-center p-8 text-xs font-mono text-gray-500 italic border border-dashed border-[#30363D] rounded">
-            No assets added to current allocation basket. Add equities below to start backtesting.
+            No assets added to current allocation basket. Add equities below to explore allocation.
           </div>
         )}
       </div>

@@ -27,7 +27,7 @@ export default function MetricCard({
   return (
     <div 
       id={id || `metric-${title.toLowerCase().replace(/\s+/g, '-')}`}
-      className="bg-[#161B22] border-y border-r border-[#30363D] border-l-2 border-[#FFD700] rounded hover:border-r-[#FFD700] hover:border-y-[#FFD700] p-4 transition-all duration-200 shadow-md relative overflow-hidden group"
+      className="bg-[#161B22] border border-[#30363D] border-l-2 border-l-[#FFD700] rounded hover:border-r-[#FFD700] hover:border-y-[#FFD700] p-4 transition-all duration-200 shadow-md relative overflow-hidden group"
     >
       {/* Decorative background visual */}
       <div className="absolute top-0 right-0 w-32 h-32 bg-[#FFD700]/2 rounded-full blur-2xl transform translate-x-12 -translate-y-12 transition-all duration-300 group-hover:bg-[#FFD700]/5 pointer-events-none" />
@@ -46,12 +46,12 @@ export default function MetricCard({
 
       <div className="flex items-baseline gap-1 mt-1">
         {prefix && <span className="text-sm font-mono text-gray-400">{prefix}</span>}
-        <span className={`text-2xl font-semibold tracking-tight ${color}`}>{value}</span>
+        <span className={`text-xl min-w-0 break-words font-semibold tracking-tight ${color}`}>{value}</span>
         {suffix && <span className="text-sm font-mono text-gray-500">{suffix}</span>}
       </div>
 
       {subValue && (
-        <p className="mt-2 text-2xs font-mono text-gray-500 border-t border-[#21262D] pt-1.5 truncate">
+        <p className="mt-2 text-2xs font-mono text-gray-500 border-t border-[#21262D] pt-1.5 break-words">
           {subValue}
         </p>
       )}

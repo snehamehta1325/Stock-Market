@@ -11,7 +11,7 @@ export default function AIAdvisorPanel({ stocks, id }: AIAdvisorPanelProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: 'model',
-      text: 'Good day. I am your CFA AI Portfolio Advisor. I have fully indexed this stock dataset of Nifty 50 constituents. Ask me about alpha generators, sector risks, historical drawdays, or run a quantitative asset allocation model (e.g., custom Sharpe parity basket).',
+      text: 'Explore the supplied stock snapshot, sector comparisons, and financial metric definitions. AI commentary is optional; no live market feed or investment recommendations.',
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     }
   ]);
@@ -20,9 +20,9 @@ export default function AIAdvisorPanel({ stocks, id }: AIAdvisorPanelProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const recommendations = [
-    "Run Risk Parity Model (Sharpe Optimised)",
-    "Explain outperformance drivers in Metals",
-    "Identify top defensives vs high momentum"
+    "What does Sharpe ratio measure?",
+    "Compare reported sector returns",
+    "Which stocks have the highest reported return?"
   ];
 
   useEffect(() => {
@@ -70,7 +70,7 @@ export default function AIAdvisorPanel({ stocks, id }: AIAdvisorPanelProps) {
     } catch (err) {
       setMessages(prev => [...prev, {
         role: 'model',
-        text: "**System Alert**: Offline quantitative summary rule-base executed. Please note that for absolute live Gemini intelligence, ensure your API secret is active in the Secrets configurations.",
+        text: "**System Alert**: Unable to retrieve AI commentary. Check the server and optional Gemini configuration.",
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       }]);
     } finally {
@@ -88,11 +88,11 @@ export default function AIAdvisorPanel({ stocks, id }: AIAdvisorPanelProps) {
         <div className="flex items-center gap-2">
           <Sparkles className="size-4 text-emerald-400 animate-pulse" />
           <span className="text-xs font-mono font-bold tracking-wider text-white uppercase flex items-center gap-1">
-            GEMINI QUANT ADV-PM <span className="text-[9px] bg-emerald-500/10 text-emerald-400 px-1 py-0.5 rounded border border-emerald-500/15">ACTIVE</span>
+            AI RESEARCH ASSISTANT <span className="text-[9px] bg-emerald-500/10 text-emerald-400 px-1 py-0.5 rounded border border-emerald-500/15">OPTIONAL</span>
           </span>
         </div>
         <div className="text-[10px] font-mono text-gray-500">
-          Nifty 50 Engine v1.4
+          Snapshot context
         </div>
       </div>
 
@@ -166,7 +166,7 @@ export default function AIAdvisorPanel({ stocks, id }: AIAdvisorPanelProps) {
             type="text"
             value={inputMessage}
             onChange={(e) => setInputMessage(e.target.value)}
-            placeholder="Query CFA model on Sharpe Ratio, volatility, allocation..."
+            placeholder="Ask about the data or a metric..."
             disabled={loading}
             className="flex-1 bg-[#0D1117] border border-[#30363D] rounded px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-amber-400/50"
           />

@@ -128,15 +128,15 @@ export interface HistoricalPrice {
 
 // Function to clean and parse number string
 function cleanNumber(val: string): number {
-  if (!val) return 0;
+  if (!val || !val.trim()) return NaN;
   const cleaned = val.replace(/"/g, '').replace(/,/g, '').trim();
-  const num = parseFloat(cleaned);
-  return isNaN(num) ? 0 : num;
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : NaN;
 }
 
 // Dynamically scan and parse CSV file
 export function parseCSVData(csvText: string): StockDataPoint[] {
-  const lines = csvText.trim().split('\n').map(l => {
+  const lines = csvText.replace(/^\uFEFF/, '').trim().split(/\r?\n/).filter(l => l.trim()).map(l => {
     // Correctly split commas while accounting for values in quotes e.g. "3,101.00"
     const result: string[] = [];
     let insideQuote = false;
@@ -152,6 +152,7 @@ export function parseCSVData(csvText: string): StockDataPoint[] {
         current += char;
       }
     }
+    if (insideQuote) throw new Error("Unclosed quote in CSV.");
     result.push(current);
     return result;
   });
@@ -175,6 +176,10 @@ export function parseCSVData(csvText: string): StockDataPoint[] {
   const indexYearlyChng = headers.findIndex(h => h.includes('365 d % c') || h.includes('365d') || h.includes('1 year') || h.includes('yearly'));
   const indexMonthlyChng = headers.findIndex(h => h.includes('30 d % c') || h.includes('30d') || h.includes('1 month') || h.includes('monthly'));
 
+  const required = [indexSymbol,indexOpen,indexHigh,indexLow,indexLTP,indexChng,indexPctChng,indexVolume,indexTurnover,index52wH,index52wL,indexYearlyChng,indexMonthlyChng];
+  if (required.some(i => i < 0)) throw new Error('Use the snapshot CSV template: missing required price, volume, range or return columns.');
+  if (lines.length > 5001) throw new Error('Maximum 5,000 stocks.');
+  const seen = new Set<string>();
   return lines.slice(1).map(row => {
     const symbol = row[indexSymbol >= 0 ? indexSymbol : 0]?.trim().toUpperCase() || "UNKNOWN";
     const open = cleanNumber(row[indexOpen >= 0 ? indexOpen : 1]);
@@ -189,11 +194,13 @@ export function parseCSVData(csvText: string): StockDataPoint[] {
     const fiftyTwoWL = cleanNumber(row[index52wL >= 0 ? index52wL : 10]);
     
     // Support various formats of yearly/monthly change
-    const yearlyPctChng = indexYearlyChng >= 0 ? cleanNumber(row[indexYearlyChng]) : pctChng * 5.2; // fallback rough multiplier
-    const monthlyPctChng = indexMonthlyChng >= 0 ? cleanNumber(row[indexMonthlyChng]) : pctChng * 0.9; // fallback rough multiplier
+    const yearlyPctChng = cleanNumber(row[indexYearlyChng]);
+    const monthlyPctChng = cleanNumber(row[indexMonthlyChng]);
     
     // Look up sector or fallback
-    const sector = NIFTY_SECTORS[symbol] || "Energy & Utilities";
+    const sector = Object.hasOwn(NIFTY_SECTORS,symbol) ? NIFTY_SECTORS[symbol] : "Unclassified";
+    if (!symbol || symbol === "UNKNOWN" || seen.has(symbol) || ![open,high,low,ltp,chng,pctChng,volume,turnover,fiftyTwoWH,fiftyTwoWL,yearlyPctChng,monthlyPctChng].every(Number.isFinite) || Math.min(open, high, low, ltp, fiftyTwoWH, fiftyTwoWL) <= 0 || high < low || fiftyTwoWH < fiftyTwoWL || volume < 0 || turnover < 0 || yearlyPctChng <= -100 || monthlyPctChng <= -100) throw new Error("Invalid or duplicate equity record: " + symbol);
+    seen.add(symbol);
 
     return {
       symbol,
@@ -270,7 +277,7 @@ export function generateStockHistory(stock: StockDataPoint): HistoricalPrice[] {
 
     // Generate correlated, randomized daily volume
     const baseVol = stock.volume / 22; // spread monthly avg volume
-    const noiseVol = Math.random() * baseVol * 0.6 + baseVol * 0.7;
+    const noiseVol = (0.3 + 0.3 * Math.sin(i * 1.73)) * baseVol + baseVol * 0.7;
     
     history.push({
       date: dateStr,

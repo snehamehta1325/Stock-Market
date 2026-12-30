@@ -1,1 +1,10 @@
 @import "tailwindcss";
+
+@theme {
+  --text-4xs: 0.6875rem;
+  --text-3xs: 0.75rem;
+  --text-2xs: 0.8125rem;
+  --text-md: 1rem;
+}
+html { scroll-behavior: smooth; }
+#historical-lab { scroll-margin-top: 90px; }

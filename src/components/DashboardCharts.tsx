@@ -60,7 +60,8 @@ interface ChartProps {
 // A. Portfolio Growth Trend Component
 export function PortfolioGrowthTrend({ historicalMap, selectedStocks, stocks }: { historicalMap: Record<string, HistoricalPrice[]>; selectedStocks: string[]; stocks: StockDataPoint[] }) {
   const chartData = useMemo(() => {
-    const symbols = selectedStocks.length > 0 ? selectedStocks : ['RELIANCE', 'TCS', 'HDFCBANK', 'INFY', 'ICICIBANK']; // default basket
+    const symbols = selectedStocks.filter(sym => historicalMap[sym]);
+    if (!symbols.length) return [];
     // Aggregate daily values to show portfolio total
     const sampleSeries = historicalMap[symbols[0]];
     if (!sampleSeries) return [];
