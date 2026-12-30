@@ -2,6 +2,16 @@
 
 StockVision AI is an educational equity analytics dashboard for exploring Indian stock-market snapshots, comparing sector performance and calculating risk and technical metrics from an uploaded historical price series. It combines a React dashboard, deterministic quantitative analysis, a chronological forecasting experiment and optional Gemini commentary.
 
+## Screenshots
+
+**Equity dashboard** — undated sample snapshot and illustrative price paths.
+
+![StockVision AI dashboard showing sample Indian equity metrics and charts](docs/screenshots/dashboard.png)
+
+**Historical analytics lab** — risk metrics and chronological forecasting evaluation using synthetic demonstration prices.
+
+![Historical Lab showing risk metrics, price chart, and forecast evaluation](docs/screenshots/historical-lab.png)
+
 ## Features
 
 - Search and filter stock snapshots by sector, annual return and monthly return. Upload a compatible snapshot CSV.
@@ -75,3 +85,8 @@ The regression tests cover parsing, validation, risk metrics, RSI and chronologi
 ## Limitations
 
 Not investment advice. No authenticated accounts, streaming market feed, market orders, portfolio optimizer or guarantee of prediction accuracy. Uploaded data is not independently verified. A production public deployment would also need API quotas/rate limits, supported model configuration and operational monitoring.
+
+
+## License
+
+Original project software and documentation are available under the [MIT License](LICENSE). This grant does not cover third-party libraries, template material, or the inherited equity dataset, which retain their respective rights and terms. The provenance and redistribution rights of the inherited snapshot have not been independently verified.
