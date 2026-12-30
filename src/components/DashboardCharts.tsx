@@ -7,8 +7,6 @@ import {
   Bar,
   AreaChart,
   Area,
-  PieChart,
-  Pie,
   Cell,
   XAxis,
   YAxis,
@@ -279,78 +277,36 @@ export function TopTenPerformingStocks({ stocks, onSelectStock }: { stocks: Stoc
   );
 }
 
-// E. Sector Performance (Donut) Component
+// E. Sector performance: signed annual-return comparisons, not pie shares.
 export function SectorPerformance({ stocks, onSelectSector, selectedSector }: { stocks: StockDataPoint[]; onSelectSector?: (sec: string) => void; selectedSector: string }) {
   const chartData = useMemo(() => {
-    const sectors: Record<string, { totalReturn: number; count: number }> = {};
-    stocks.forEach(s => {
-      if (!sectors[s.sector]) {
-        sectors[s.sector] = { totalReturn: 0, count: 0 };
-      }
-      sectors[s.sector].totalReturn += s.yearlyPctChng;
-      sectors[s.sector].count += 1;
-    });
-
-    return Object.entries(sectors).map(([name, val]) => ({
-      name,
-      value: parseFloat((val.totalReturn / val.count).toFixed(2)),
-      count: val.count
-    })).sort((a, b) => b.value - a.value);
-  }, [stocks]);
-
-  const onPieClick = (data: any, idx: number) => {
-    if (onSelectSector) {
-      // Toggle selection or select
-      onSelectSector(selectedSector === data.name ? "" : data.name);
+    const sectors = new Map<string, { total: number; count: number }>();
+    for (const stock of stocks) {
+      const value = sectors.get(stock.sector) || { total: 0, count: 0 };
+      sectors.set(stock.sector, { total: value.total + stock.yearlyPctChng, count: value.count + 1 });
     }
-  };
-
+    return [...sectors].map(([name, value]) => ({name, mean: value.total / value.count, count: value.count})).sort((a, b) => b.mean - a.mean);
+  }, [stocks]);
+  const extent = Math.max(1, ...chartData.map(row => Math.abs(row.mean)));
   return (
-    <div className="h-[280px] w-full flex flex-col items-center justify-center">
-      <div className="h-[220px] w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie
-              data={chartData}
-              cx="50%"
-              cy="50%"
-              innerRadius={55}
-              outerRadius={80}
-              paddingAngle={3}
-              dataKey="value"
-              nameKey="name"
-              onClick={onPieClick}
-            >
-              {chartData.map((entry, index) => {
-                const isSelected = selectedSector === entry.name;
-                return (
-                  <Cell 
-                    key={`cell-${index}`} 
-                    fill={COLORS[index % COLORS.length]} 
-                    stroke={isSelected ? '#38bdf8' : '#161B22'} 
-                    strokeWidth={isSelected ? 3 : 1}
-                    className="cursor-pointer transition-all duration-300 hover:opacity-90"
-                  />
-                );
-              })}
-            </Pie>
-            <Tooltip content={<CustomTooltip />} />
-          </PieChart>
-        </ResponsiveContainer>
+    <div className="h-[280px] w-full overflow-y-auto pr-1" aria-label="Equal-weight mean reported annual return by sector">
+      <div className="grid grid-cols-[minmax(100px,1fr)_minmax(55px,1.1fr)_58px] gap-2 text-[10px] text-gray-400 px-2 py-1 font-mono">
+        <span>Sector</span><span className="text-center">← Loss · Gain →</span><span className="text-right">Return</span>
       </div>
-
-      <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-4xs font-mono text-gray-400 mt-2 max-h-[60px] overflow-y-auto w-full px-2">
-        {chartData.map((entry, index) => (
-          <button 
-            key={entry.name}
-            onClick={() => onSelectSector && onSelectSector(selectedSector === entry.name ? "" : entry.name)}
-            className={`flex items-center gap-1.5 transition-all text-3xs ${selectedSector === entry.name ? 'text-white border-b border-sky-400 font-semibold' : 'text-gray-400 hover:text-white'}`}
-          >
-            <span className="size-2 rounded-full inline-block" style={{ backgroundColor: COLORS[index % COLORS.length] }} />
-            <span>{entry.name} ({entry.value.toFixed(0)}%)</span>
-          </button>
-        ))}
-      </div>
+      {chartData.map(row => (
+        <button key={row.name} type="button" aria-pressed={selectedSector === row.name}
+          title={row.name + ' · ' + row.count + ' records'}
+          onClick={() => onSelectSector?.(selectedSector === row.name ? '' : row.name)}
+          className={'grid grid-cols-[minmax(100px,1fr)_minmax(55px,1.1fr)_58px] gap-2 items-center w-full text-left rounded px-2 py-2 text-xs border ' + (selectedSector === row.name ? 'border-sky-500 bg-sky-950/30' : 'border-transparent hover:bg-gray-800')}>
+          <span className="truncate text-gray-200">{row.name}</span>
+          <span className="relative block h-3 rounded bg-[#21262D]">
+            <span className="absolute left-1/2 h-full w-px bg-gray-500" />
+            <span className={'absolute top-0 h-full rounded-sm ' + (row.mean >= 0 ? 'bg-emerald-500' : 'bg-rose-500')} style={{width: Math.abs(row.mean) / extent * 50 + '%', ...(row.mean >= 0 ? {left:'50%'} : {right:'50%'})}}/>
+          </span>
+          <span className={'text-right font-mono ' + (row.mean >= 0 ? 'text-emerald-400' : 'text-rose-400')}>{row.mean > 0 ? '+' : ''}{Math.abs(row.mean) < .005 ? '0.00' : row.mean.toFixed(2)}%</span>
+        </button>
+      ))}
+      {!chartData.length && <p className="text-sm text-gray-400 text-center p-6">No equity records.</p>}
     </div>
   );
 }

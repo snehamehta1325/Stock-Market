@@ -625,9 +625,9 @@ export default function App() {
             <div className="bg-[#161B22] border border-gray-800 p-5 rounded">
               <div className="flex justify-between items-center mb-4 border-b border-[#21262D] pb-2">
                 <h3 className="font-bold text-xs uppercase tracking-wider text-white font-mono flex items-center gap-2">
-                  <span className="size-1.5 rounded-full bg-blue-500" /> Industry Returns Donut chart
+                  <span className="size-1.5 rounded-full bg-blue-500" /> Sector mean annual returns
                 </h3>
-                <span className="text-4xs font-mono text-gray-500 uppercase">Select sector slice to drill-down</span>
+                <span className="text-4xs font-mono text-gray-500 uppercase">Select a sector</span>
               </div>
               <SectorPerformance 
                 stocks={stocks} 
